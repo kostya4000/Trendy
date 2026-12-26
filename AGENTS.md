@@ -49,6 +49,16 @@ AndroidX, no third-party dependencies, and Russian UI text.
   playback owner (MediaPlayer, `android.media.session.MediaSession`, foreground notification).
 - Activities control playback through `PlayerService.ACTION_*` intents/public helpers, not
   by touching `MediaPlayer` directly.
+- Voice/external control: `VoiceCommandReceiver` (exported, manifest-registered) handles
+  `com.promodj.trendy.action.PLAY_GENRE` (extras `genre`, optional `filter`, default 2 =
+  tracks_and_remixes) and forwards `PlayerService.ACTION_NEXT/PREV/PAUSE/RESUME/TOGGLE/STOP/
+  SEEK` when the service is already running. `VoiceGenres.normalize()` maps Russian/English
+  genre aliases to `MainActivity.GENRE_KEYS` (keep them in sync). `PLAY_GENRE` fetches via
+  `PromoDjApi.fetch` on a background executor using `goAsync()`, saves prefs `trendy`
+  (`genre`, `filter`) + `TrackCache`, then calls `PlayerService.play(ctx, queue, 0)`.
+  `PlayerService.play()` uses `startForegroundService` on API 26+; `playAt()` must call
+  `updateNotification()` (which calls `startForeground`) even when audio focus is denied.
+  Quasar Bridge sends these broadcasts from its `Trendy` app integration.
 - `AudioCache` downloads the current track to `cacheDir/audio/<id>.mp3`; `PlayerService`
   prefers that file and falls back to the network (deleting the bad cache entry) on failure.
   The player's cache button drives it; `TrackAdapter` marks cached rows.

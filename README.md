@@ -33,6 +33,8 @@ Android-приложение для прослушивания ленты [promo
   APK скачивается через системный менеджер загрузок.
 - Работа на Android TV и автомобильных головных устройствах: ландшафтный плеер,
   управление пультом/кнопками и запуск из ТВ-лаунчера.
+- Внешнее голосовое управление (Quasar Bridge / ADB): включение жанровых трендов
+  с первого трека и команды «дальше / назад / пауза / продолжить / стоп».
 
 Приложение не требует регистрации и не обходит платные функции сайта: оно использует
 публичные страницы и публичные prelisten-ссылки PromoDJ.
@@ -145,6 +147,8 @@ app/src/main/java/com/promodj/trendy/
   FavoritesActivity.java избранные треки
   PlayerActivity.java   полноэкранный плеер, перемотка, сохранение, скачивание
   PlayerService.java    воспроизведение, аудиофокус, MediaSession, уведомление
+  VoiceGenres.java      нормализация голосовых названий жанров
+  VoiceCommandReceiver.java внешние команды: PLAY_GENRE + транспорт плеера
   PromoDjApi.java       парсинг ленты + players/config API
   TrackCache.java       офлайн-кэш ленты
   PlaybackCache.java    последняя сессия: очередь, трек, позиция
@@ -163,6 +167,37 @@ tools/make-icons.py     иконки и ТВ-баннер из PNG-логоти�
 tools/FileServer.java   локальная раздача APK
 tools/bump-version.sh   повышение версии перед релизом
 ```
+
+## Голосовое управление (Quasar Bridge / ADB)
+
+Приложение принимает явные broadcast-команды на экспортированный
+`com.promodj.trendy/.VoiceCommandReceiver`:
+
+```bash
+# Включить тренды жанра с первого трека (filter: 2 = треки и ремиксы, 0 = всё)
+am broadcast -n com.promodj.trendy/.VoiceCommandReceiver \
+  -a com.promodj.trendy.action.PLAY_GENRE \
+  --es genre "включи тренды техно" --ei filter 2
+
+# Управление уже играющим плеером
+am broadcast -n com.promodj.trendy/.VoiceCommandReceiver -a com.promodj.trendy.action.NEXT
+am broadcast -n com.promodj.trendy/.VoiceCommandReceiver -a com.promodj.trendy.action.PREV
+am broadcast -n com.promodj.trendy/.VoiceCommandReceiver -a com.promodj.trendy.action.PAUSE
+am broadcast -n com.promodj.trendy/.VoiceCommandReceiver -a com.promodj.trendy.action.RESUME
+am broadcast -n com.promodj.trendy/.VoiceCommandReceiver -a com.promodj.trendy.action.STOP
+```
+
+`VoiceGenres` понимает названия жанров по-русски и по-английски: техно/techno,
+бас/басс/bass, драм/drum/dnb/breaks → `breaks_dnb`, транс/trance, хаус/house/disco,
+хип-хоп/рэп/r&b/funk, поп/рок, EDM, эмбиент/джаз, экспериментал, хардкор.
+`PLAY_GENRE` в фоновом потоке загружает ленту через `PromoDjApi.fetch`, сохраняет
+выбранные `genre`/`filter` в `SharedPreferences` и кэш ленты, затем вызывает
+`PlayerService.play(..., 0)`; для запуска из фона используется `startForegroundService`.
+Транспортные команды пересылаются только уже запущенному `PlayerService`.
+
+В связке со станцией Макс эти broadcast'ы отправляет `Quasar Bridge`: фразы
+«Алиса, включи тренды техно / драм / басс», а также «дальше / назад / пауза /
+продолжи / стоп» при активной медиасессии Trendy.
 
 ## Ограничения
 

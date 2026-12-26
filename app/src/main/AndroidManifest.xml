@@ -61,5 +61,20 @@
             android:name=".PlayerService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".VoiceCommandReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.promodj.trendy.action.PLAY_GENRE" />
+                <action android:name="com.promodj.trendy.action.NEXT" />
+                <action android:name="com.promodj.trendy.action.PREV" />
+                <action android:name="com.promodj.trendy.action.STOP" />
+                <action android:name="com.promodj.trendy.action.PAUSE" />
+                <action android:name="com.promodj.trendy.action.RESUME" />
+                <action android:name="com.promodj.trendy.action.TOGGLE" />
+                <action android:name="com.promodj.trendy.action.SEEK" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

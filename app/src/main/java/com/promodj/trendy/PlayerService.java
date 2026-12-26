@@ -139,11 +139,21 @@ public class PlayerService extends Service {
     };
 
     public static void play(Context context, ArrayList<Track> tracks, int position) {
+        if (tracks == null || tracks.isEmpty()) {
+            return;
+        }
         Intent intent = new Intent(context, PlayerService.class);
         intent.setAction(ACTION_PLAY_QUEUE);
         intent.putExtra(EXTRA_QUEUE, (Serializable) tracks);
         intent.putExtra(EXTRA_INDEX, position);
-        context.startService(intent);
+        if (Build.VERSION.SDK_INT >= 26) {
+            // Команда может прийти из BroadcastReceiver, когда приложение в фоне:
+            // startService там запрещён, а startForegroundService требует
+            // немедленного startForeground (его вызывает updateNotification в playAt).
+            context.startForegroundService(intent);
+        } else {
+            context.startService(intent);
+        }
     }
 
     public static void command(Context context, String action) {
@@ -342,10 +352,10 @@ public class PlayerService extends Service {
             }
             updateSessionMetadata(current, null);
             updatePlaybackState();
-            if (foreground) {
-                // Не оставляем в уведомлении предыдущий трек.
-                updateNotification();
-            }
+            // Даже при отказе в аудиофокусе показываем состояние в уведомлении:
+            // при запуске через startForegroundService сервис обязан вызвать
+            // startForeground в течение 5 секунд.
+            updateNotification();
             notifyListeners();
             return;
         }
