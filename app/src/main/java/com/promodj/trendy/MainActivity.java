@@ -2,9 +2,12 @@ package com.promodj.trendy;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
+import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.SharedPreferences;
@@ -40,7 +43,9 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity implements PlayerService.Listener {
 
     private static final String PREFS = "trendy";
+    private static final String KEY_UPDATE_SKIPPED = "update_skipped";
     private static final int REQUEST_NOTIFICATIONS = 41;
+    private static final int UPDATE_NOTES_LIMIT = 800;
 
     private static final String[] GENRE_KEYS = {
             "edm", "pop_rock", "hiphop_rnb_funk", "trance", "house_disco", "techno",
@@ -53,6 +58,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService updateIo = Executors.newSingleThreadExecutor();
 
     private SharedPreferences preferences;
     private TrackAdapter adapter;
@@ -409,6 +415,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
 
         loadFeed();
         requestNotificationPermission();
+        checkForUpdates();
     }
 
     @Override
@@ -457,6 +464,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
     protected void onDestroy() {
         super.onDestroy();
         io.shutdownNow();
+        updateIo.shutdownNow();
     }
 
     @Override
@@ -470,6 +478,120 @@ public class MainActivity extends Activity implements PlayerService.Listener {
                 showPlaybackErrorIfNeeded();
             }
         });
+    }
+
+    // ------------------------------------------------------------- updates
+
+    /** Раз в запуск проверяем последний релиз на GitHub; сеть и ошибки — молча. */
+    private void checkForUpdates() {
+        final String current = UpdateChecker.currentVersion(this);
+        if (current.length() == 0) {
+            return;
+        }
+        updateIo.execute(new Runnable() {
+            @Override
+            public void run() {
+                final UpdateChecker.Release release = UpdateChecker.fetchLatest();
+                if (release == null || !UpdateChecker.isNewer(release.version, current)) {
+                    return;
+                }
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        showUpdateDialog(release, current);
+                    }
+                });
+            }
+        });
+    }
+
+    private void showUpdateDialog(final UpdateChecker.Release release, String current) {
+        if (isFinishing() || isDestroyed()) {
+            return;
+        }
+        if (release.version.equals(preferences.getString(KEY_UPDATE_SKIPPED, ""))) {
+            return;
+        }
+        StringBuilder message = new StringBuilder(
+                getString(R.string.update_message, current, release.version));
+        if (release.notes.length() > 0) {
+            String notes = release.notes;
+            if (notes.length() > UPDATE_NOTES_LIMIT) {
+                notes = notes.substring(0, UPDATE_NOTES_LIMIT).trim() + "\u2026";
+            }
+            message.append("\n\n").append(notes);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(getString(R.string.update_title, release.version))
+                .setMessage(message)
+                .setNegativeButton(R.string.update_later,
+                        new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        rememberSkippedUpdate(release.version);
+                    }
+                })
+                .setPositiveButton(R.string.download,
+                        new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        startUpdateDownload(release);
+                    }
+                })
+                .setOnCancelListener(new DialogInterface.OnCancelListener() {
+                    @Override
+                    public void onCancel(DialogInterface dialog) {
+                        rememberSkippedUpdate(release.version);
+                    }
+                })
+                .show();
+    }
+
+    private void rememberSkippedUpdate(String version) {
+        preferences.edit().putString(KEY_UPDATE_SKIPPED, version).apply();
+    }
+
+    private void startUpdateDownload(final UpdateChecker.Release release) {
+        if (release.apkUrl != null && release.apkUrl.length() > 0) {
+            try {
+                DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                if (manager != null) {
+                    String name = "Trendy-" + release.version + ".apk";
+                    DownloadManager.Request request = new DownloadManager.Request(
+                            Uri.parse(release.apkUrl));
+                    request.setTitle("Trendy " + release.version);
+                    request.setDescription(getString(R.string.update_downloading));
+                    request.setMimeType("application/vnd.android.package-archive");
+                    request.setNotificationVisibility(
+                            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        request.setDestinationInExternalPublicDir(
+                                Environment.DIRECTORY_DOWNLOADS, name);
+                    } else {
+                        request.setDestinationInExternalFilesDir(
+                                MainActivity.this, Environment.DIRECTORY_DOWNLOADS, name);
+                    }
+                    manager.enqueue(request);
+                    Toast.makeText(MainActivity.this, R.string.update_started,
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+            } catch (Exception ignored) {
+                // Нет DownloadManager или запрос не принят — откроем страницу релиза.
+            }
+        }
+        openReleasePage(release.pageUrl);
+    }
+
+    private void openReleasePage(String url) {
+        if (url == null || url.length() == 0) {
+            return;
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, R.string.update_open_error, Toast.LENGTH_SHORT).show();
+        }
     }
 
     // ---------------------------------------------------------------- feed

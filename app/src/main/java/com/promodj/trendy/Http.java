@@ -30,6 +30,34 @@ final class Http {
         return request(url, "POST", body);
     }
 
+    /** GET JSON (GitHub API): без куки и Referer PromoDJ. */
+    static String getJson(String url) throws IOException {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(CONNECT_TIMEOUT);
+            connection.setReadTimeout(READ_TIMEOUT);
+            connection.setRequestMethod("GET");
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("User-Agent", USER_AGENT);
+            connection.setRequestProperty("Accept", "application/vnd.github+json");
+            connection.setRequestProperty("Accept-Encoding", "identity");
+
+            int code = connection.getResponseCode();
+            InputStream stream = code >= 400
+                    ? connection.getErrorStream() : connection.getInputStream();
+            String text = stream == null ? "" : readFully(stream);
+            if (code < 200 || code >= 400) {
+                throw new IOException("HTTP " + code);
+            }
+            return text;
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
     private static String request(String url, String method, String body) throws IOException {
         HttpURLConnection connection = null;
         try {

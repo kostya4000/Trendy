@@ -152,6 +152,17 @@ AndroidX, no third-party dependencies, and Russian UI text.
   rejects images over 8 MB before decoding, validates bounds, and caps the disk cache at
   about 300 files (LRU by `lastModified`).
 - `MainActivity.GENRE_KEYS` must match PromoDJ's URL slugs; display names are separate.
+- Update check: `UpdateChecker.fetchLatest()` reads
+  `https://api.github.com/repos/kostya4000/Trendy/releases/latest` via `Http.getJson` on a
+  dedicated executor in `MainActivity.onCreate` (not the feed `io` executor, so a slow
+  GitHub never delays the feed). The repo must stay public for unauthenticated API
+  access; network/parse errors are silent. `compareVersions` compares numeric parts
+  (`1.10` > `1.9.3`, `-rc` suffixes ignored). The dialog downloads the `.apk` asset via
+  `DownloadManager` (`Trendy-<version>.apk` into Downloads, install from the
+  notification) and falls back to the release page. "Позже" and cancelling store the
+  version in SharedPreferences `trendy`/`update_skipped`, so that version is not offered
+  again; a newer release prompts again. Release notes are trimmed to 800 chars in the
+  dialog, so keep release bodies readable as plain text.
 
 ## Icons and branding
 
